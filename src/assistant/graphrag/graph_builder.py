@@ -1,18 +1,45 @@
 """Сборка графа знаний из результатов извлечения. Требование FR-2."""
 
+from collections import defaultdict
+
 import networkx as nx
 
-from assistant.infra.schemas import ExtractionResult
+from assistant.infra.schemas import Entity, ExtractionResult, Relation
 
 
 def build_graph(results: list[ExtractionResult]) -> nx.DiGraph:
-    """Объединяет результаты по всем чанкам в один направленный граф.
+    """Объединяет факты и считает вес по числу различных чанков."""
+    node_sources: dict[Entity, set[str]] = defaultdict(set)
+    edge_sources: dict[Relation, set[str]] = defaultdict(set)
+    for result in results:
+        for entity in result.entities:
+            node_sources[entity].add(result.chunk_id)
+        for relation in result.relations:
+            if relation.matches_schema() and relation.subject != relation.object:
+                edge_sources[relation].add(result.chunk_id)
+                node_sources[relation.subject].add(result.chunk_id)
+                node_sources[relation.object].add(result.chunk_id)
 
-    Узел: идентификатор `Entity.node_id`, атрибуты `type`, `name`, `sources` (список chunk_id).
-    Ребро: атрибуты `type`, `weight` (число разных чанков, где связь найдена), `sources`.
-    Связи, не соответствующие схеме (`Relation.matches_schema`), отбрасываются. Если между двумя
-    деталями есть `REPLACED_BY` в обе стороны, остаётся связь с большим весом, при равенстве
-    отбрасываются обе. Число таких конфликтов записывается в `graph.graph["conflicts"]`.
-    """
-    # TODO: узлы, рёбра с весами, проверка схемы, разбор встречных замен
-    raise NotImplementedError("Реализуйте build_graph")
+    graph = nx.DiGraph(conflicts=0)
+    for entity, chunks in sorted(node_sources.items(), key=lambda item: item[0].node_id):
+        graph.add_node(entity.node_id, name=entity.name, type=entity.type, sources=sorted(chunks))
+    for relation, chunks in sorted(edge_sources.items(), key=lambda item: (len(item[1]), item[0].type)):
+        graph.add_edge(
+            relation.subject.node_id,
+            relation.object.node_id,
+            type=relation.type,
+            weight=len(chunks),
+            sources=sorted(chunks),
+        )
+    for source, target, edge in list(graph.edges(data=True)):
+        if edge["type"] != "REPLACED_BY" or source >= target:
+            continue
+        reverse = graph.get_edge_data(target, source, {})
+        if reverse.get("type") != "REPLACED_BY":
+            continue
+        if edge["weight"] <= reverse["weight"]:
+            graph.remove_edge(source, target)
+        if reverse["weight"] <= edge["weight"]:
+            graph.remove_edge(target, source)
+        graph.graph["conflicts"] += 1
+    return graph
