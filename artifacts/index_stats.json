@@ -1,0 +1,14 @@
+{
+  "chunks": 92,
+  "nodes": 115,
+  "edges": 257,
+  "communities": 18,
+  "dropped": 171,
+  "conflicts": 0,
+  "llm": {
+    "calls": 110,
+    "cache_hits": 103,
+    "prompt_tokens": 87229,
+    "completion_tokens": 51772
+  }
+}

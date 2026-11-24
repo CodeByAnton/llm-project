@@ -1,0 +1,16 @@
+{
+  "relations": {
+    "precision": 1.0,
+    "recall": 0.963,
+    "found": 158,
+    "gold": 161
+  },
+  "entities": {
+    "precision": 0.728,
+    "recall": 0.982,
+    "found": 228,
+    "gold": 165
+  },
+  "dropped": 46,
+  "documents": 16
+}
